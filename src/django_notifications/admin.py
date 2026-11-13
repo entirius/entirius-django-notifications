@@ -69,8 +69,19 @@ class DeliveryInline(admin.TabularInline):
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    list_display = ("title", "channel", "severity", "recipient_role", "count", "read_at", "created_at")
-    list_filter = ("channel", "severity", "recipient_role")
+    list_display = (
+        "title",
+        "channel",
+        "severity",
+        "recipient_role",
+        "recipient_user",
+        "escalate",
+        "count",
+        "read_at",
+        "created_at",
+    )
+    list_filter = ("channel", "severity", "recipient_role", "escalate")
+    list_select_related = ("channel", "recipient_user")
     search_fields = ("title", "subject_ref")
     inlines = [DeliveryInline]
 
