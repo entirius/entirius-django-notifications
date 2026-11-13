@@ -21,6 +21,10 @@ monkeypatched; the live gate has its own tests.
 - `test_admin_api.py` — unread count, list, mark read idempotent (N-01); detail with deliveries; order and
   pagination; list query count; read-all by role; 401/403 without a staff JWT; 404 for an unknown or foreign
   notification; test endpoints (notify, bad severity, run-escalation scoped to its channel, 404 outside development).
+- `test_recipient_user.py` — two users and a role-wide row: each sees its own plus the role-wide one in list and
+  count, read-all touches only visible rows, another user's row is 404 for detail and read; dedup per user and
+  apart from role-wide; an unknown user raises; a deleted user's row turns role-wide; `escalate=False` never
+  escalates at any severity.
 - `test_admin.py` — the webhook URL is write-only in the admin change form; blank keeps it, a value replaces it.
 - `test_openapi.py` — `spectacular --validate --fail-on-warn`.
 

@@ -12,7 +12,7 @@ it in time it climbs a ladder of louder channels — email, then Google Chat —
 | Model | Holds | Written by |
 |---|---|---|
 | `Channel` | `idx` (validated), label, languages — the sales channel the notification belongs to | the operator (admin, fixtures) |
-| `Notification` | `recipient_role`, `severity`, `subject_ref`, `title`, `body`, `dedup_key`, `count`, `read_at` | `notify_service.notify` only |
+| `Notification` | `recipient_role`, `recipient_user` (null = role-wide), `escalate`, `severity`, `subject_ref`, `title`, `body`, `dedup_key`, `count`, `read_at` | `notify_service.notify` only |
 | `Delivery` | one step per `(notification, kind)` — `status`, `attempts`, `last_error`, `sent_at` | `notify()` (in-app), `escalation_service` (creates), `delivery_service` (status) |
 | `DeliveryChannelConfig` | per `(channel, kind)`: email `{"recipients": [...]}`, google_chat `{"webhook_url": "..."}`, `is_active` | the operator |
 | `EscalationRule` | per `(channel, severity, to_kind)`: `after_minutes` | the operator |
@@ -22,14 +22,17 @@ Unread means `read_at IS NULL`. Nothing is ever deleted by the module.
 ## notify()
 
 ```python
-notify(*, channel_idx, recipient_role, severity, subject_ref, title, body="", dedup_window_s=60) -> Notification
+notify(*, channel_idx, recipient_role, severity, subject_ref, title, body="", dedup_window_s=60,
+       recipient_user_id=None, escalate=True) -> Notification
 ```
 
 - `severity` ∈ `low` · `medium` · `high` · `critical` — an unknown value raises `ValueError`; an unknown channel
-  raises `Channel.DoesNotExist`. The caller decides what to do with either.
+  raises `Channel.DoesNotExist`, an unknown `recipient_user_id` raises `ValueError`. The caller decides what to do
+  with each.
 - Inside one transaction the channel row is locked (`select_for_update`), which serialises concurrent calls: a first
   occurrence cannot be inserted twice by two workers.
-- **Dedup (N-04).** `dedup_key = sha256(subject_ref|title)`. An **unread** notification with that key created
+- **Dedup (N-04).** `dedup_key = sha256(subject_ref|title)`, plus `|user:<id>` for a personal notification — the
+  same reminder for two people makes two rows, and a role-wide one never absorbs a personal one. An **unread** notification with that key created
   within the last `dedup_window_s` seconds gets `count + 1` and is returned; no new row, no new delivery. A read one,
   a different title, or one older than the window starts a new notification. The window is measured from the
   first occurrence's `created_at`, not slid by each repeat.
@@ -38,11 +41,21 @@ notify(*, channel_idx, recipient_role, severity, subject_ref, title, body="", de
 
 `notify()` enqueues nothing. Email and chat are reached only through escalation.
 
+## Recipients
+
+A notification goes to everyone with `recipient_role` in the channel (`recipient_user` null — the behaviour before
+0.3.0) or to one staff user (`recipient_user_id`). The admin API scopes every read to the requesting user: role-wide
+rows plus the user's own. A role-wide row keeps one shared `read_at`; a personal row is read by its recipient only.
+
+The escalation ladder is per channel, not per person: a personal notification that escalates lands in the
+channel's email list and chat room. `escalate=False` keeps a notification in the bell only — task reminders and
+other per-person nudges should pass it.
+
 ## Escalation
 
 `run_escalation(now=None, channel=None)` — the beat task `django_notifications.escalate` calls it every minute.
 
-For every `EscalationRule` it selects notifications of **exactly** that severity, unread, created at least
+For every `EscalationRule` it selects notifications of **exactly** that severity, with `escalate` true, unread, created at least
 `after_minutes` before `now`, that have no delivery of `to_kind` yet — creates a `pending` `Delivery` and enqueues
 `deliver` after commit. The unique `(notification, kind)` constraint plus `get_or_create` make a repeated or
 concurrent run create nothing twice (N-02). Reading the notification stops every step that has not fired yet.
@@ -80,6 +93,7 @@ A failed step never touches the in-app row or `read_at`: the notification stays 
 
 ## What it deliberately does not do
 
-- No per-user inbox, no web push, no digest — the CMS bar is per channel and role.
+- No per-user read state on role-wide rows, no web push, no digest — the CMS bar is per channel, with personal
+  rows on top of the role-wide ones.
 - No automatic re-send of a row stuck in `sending` (a worker killed mid-send): at-most-once beats a double page.
 - No escalation back to in-app, and no severity inheritance (`critical` does not match a `high` rule).

@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: django-notifications Admin API v2
-  version: 0.1.0
+  version: 0.3.0
 paths:
   /api/notifications/v2/admin/{channel_idx}/notifications/:
     get:
       operationId: notifications_list
-      description: Newest first, paginated (`page`, `page_size` ≤ 100).
+      description: Role-wide rows and the caller's own, newest first, paginated (`page`,
+        `page_size` ≤ 100).
       summary: List notifications of the channel
       parameters:
       - in: path
@@ -120,7 +121,7 @@ paths:
   /api/notifications/v2/admin/{channel_idx}/notifications/read-all/:
     post:
       operationId: api_notifications_v2_admin_notifications_read_all_create
-      summary: Mark every unread notification of the channel read
+      summary: Mark every unread notification the caller sees read
       parameters:
       - in: path
         name: channel_idx
@@ -160,7 +161,7 @@ paths:
   /api/notifications/v2/admin/{channel_idx}/notifications/unread-count/:
     get:
       operationId: api_notifications_v2_admin_notifications_unread_count_retrieve
-      summary: Count unread notifications of the channel
+      summary: Count unread notifications the caller sees
       parameters:
       - in: path
         name: channel_idx
@@ -245,6 +246,15 @@ components:
           - sales
           title: Recipient Role
           type: string
+        recipient_user_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: The one staff user it is addressed to; null when everyone with
+            the role sees it.
+          examples:
+          - null
+          title: Recipient User Id
         severity:
           description: low, medium, high or critical.
           examples:
@@ -275,6 +285,12 @@ components:
           - 1
           title: Count
           type: integer
+        escalate:
+          description: 'False keeps it in the bell: never emailed or posted to chat.'
+          examples:
+          - true
+          title: Escalate
+          type: boolean
         read_at:
           anyOf:
           - format: date-time
@@ -302,11 +318,13 @@ components:
       required:
       - id
       - recipient_role
+      - recipient_user_id
       - severity
       - subject_ref
       - title
       - body
       - count
+      - escalate
       - read_at
       - created_at
       - deliveries
@@ -365,6 +383,15 @@ components:
           - sales
           title: Recipient Role
           type: string
+        recipient_user_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          description: The one staff user it is addressed to; null when everyone with
+            the role sees it.
+          examples:
+          - null
+          title: Recipient User Id
         severity:
           description: low, medium, high or critical.
           examples:
@@ -395,6 +422,12 @@ components:
           - 1
           title: Count
           type: integer
+        escalate:
+          description: 'False keeps it in the bell: never emailed or posted to chat.'
+          examples:
+          - true
+          title: Escalate
+          type: boolean
         read_at:
           anyOf:
           - format: date-time
@@ -414,11 +447,13 @@ components:
       required:
       - id
       - recipient_role
+      - recipient_user_id
       - severity
       - subject_ref
       - title
       - body
       - count
+      - escalate
       - read_at
       - created_at
       title: NotificationResponse
@@ -441,7 +476,7 @@ components:
     UnreadCountResponse:
       properties:
         unread:
-          description: Unread notifications in the channel.
+          description: Unread notifications the caller sees in the channel.
           examples:
           - 3
           title: Unread

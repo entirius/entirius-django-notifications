@@ -10,7 +10,7 @@ Each item below: the rule, then where it is enforced.
 
 - **`notify()` is the only writer of `Notification`.** Callers never `Notification.objects.create` — they would skip
   dedup, the channel lock and the in-app row.
-- **Dedup counts only unread rows inside the window, measured from the first occurrence** (`_recent_unread`). A
+- **Dedup counts only unread rows inside the window, measured from the first occurrence** (`_recent_unread`), and only among rows of the same recipient user (or role-wide ones). A
   stream of repeats longer than the window yields one notification per window, not one forever.
 - **The channel row lock is what makes a first occurrence unique** — there is no unique constraint on `dedup_key`.
   Removing `select_for_update` brings back duplicate rows under concurrent callers.
@@ -18,10 +18,17 @@ Each item below: the rule, then where it is enforced.
   function signature: `override_settings(NOTIFICATIONS_DEDUP_WINDOW_S=…)` does nothing; pass `dedup_window_s`.
   `NOTIFICATIONS_ALLOW_LIVE_SENDS` is the exception, read at send time.
 
+- **A personal row is invisible to everyone else.** Every read in `inbox_service` goes through `_visible()`; a new
+  read path that queries `Notification` directly leaks other users' rows.
+- **A deleted user's rows turn role-wide** (`on_delete=SET_NULL`): everyone with the role sees them from then on.
+  Accepted — the alternative was losing the notification.
+
 ## Escalation
 
 - **Each step once, per `(notification, kind)`** — the `Delivery` unique constraint plus `get_or_create`, not the
   rule, is what keeps a repeated or concurrent escalation run from sending twice.
+- **`escalate=False` is filtered in the rule's query**, not skipped later — such a row never gets an email or
+  chat `Delivery`, at any severity.
 - **Rules match one severity exactly.** A `critical` notification does not ride a `high` ladder — give it rules.
 - **Reading stops the ladder, nothing restarts it.** Marking unread again is not an API operation.
 - **`escalation_service` imports the `deliver` task; `tasks/escalate.py` imports the service lazily** — a top-level
