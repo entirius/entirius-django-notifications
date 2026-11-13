@@ -23,11 +23,15 @@ class NotificationResponse(BaseModel):
 
     id: int = Field(description="Notification id.", examples=[7])
     recipient_role: str = Field(description="Who should act.", examples=["sales"])
+    recipient_user_id: int | None = Field(
+        description="The one staff user it is addressed to; null when everyone with the role sees it.", examples=[None]
+    )
     severity: str = Field(description="low, medium, high or critical.", examples=["high"])
     subject_ref: str = Field(description="What it is about.", examples=["lead:42"])
     title: str = Field(description="One-line headline.", examples=["Lead waits for reply"])
     body: str = Field(description="Plain-text details.", examples=["No reply for 2 days."])
     count: int = Field(description="How many times it was raised inside the dedup window.", examples=[1])
+    escalate: bool = Field(description="False keeps it in the bell: never emailed or posted to chat.", examples=[True])
     read_at: datetime | None = Field(description="When it was read; null when unread.", examples=[None])
     created_at: datetime = Field(description="When it was first raised.", examples=["2026-09-13T12:00:00Z"])
 
@@ -44,7 +48,7 @@ class NotificationListResponse(BaseModel):
 
 
 class UnreadCountResponse(BaseModel):
-    unread: int = Field(description="Unread notifications in the channel.", examples=[3])
+    unread: int = Field(description="Unread notifications the caller sees in the channel.", examples=[3])
 
 
 class UpdatedResponse(BaseModel):
