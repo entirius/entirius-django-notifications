@@ -19,19 +19,22 @@ Views are thin (`api/admin/views/notification_views.py`): parse into a Pydantic 
 | Throttle | none of its own; the host's defaults apply |
 
 `recipient_role` is a label for filtering, not an authorisation boundary: every staff user of the host sees every
-role of every channel.
+role of every channel. `recipient_user_id` is a boundary: every read below returns the role-wide rows
+(`recipient_user_id` null) plus the caller's own; another user's row answers 404 and is never counted or marked
+read. The CMS bell sends no filter — the server scopes to `request.user`.
 
 ## Endpoints
 
 | Method | Path | Body / query | Response |
 |---|---|---|---|
 | GET | `notifications/` | `unread` (1/true), `role`, `page`, `page_size` (≤ 100, default 20) | `NotificationListResponse` — `count`, `next`, `previous`, `results`, newest first |
-| GET | `notifications/unread-count/` | — | `{"unread": n}` — the whole channel, every role |
+| GET | `notifications/unread-count/` | — | `{"unread": n}` — every role, the rows the caller sees |
 | GET | `notifications/<id>/` | — | `NotificationDetailResponse` — a notification plus its `deliveries` |
 | POST | `notifications/<id>/read/` | — | `NotificationResponse`; idempotent — a read notification keeps its first `read_at` |
-| POST | `notifications/read-all/` | `{"role": str \| null}` (optional) | `{"updated": n}` — unread rows marked in this call |
+| POST | `notifications/read-all/` | `{"role": str \| null}` (optional) | `{"updated": n}` — unread rows the caller sees, marked in this call |
 
-A notification of another channel answers 404, exactly like a missing one.
+A notification of another channel or of another user answers 404, exactly like a missing one. A role-wide row has
+one shared `read_at`: one staff user reading it reads it for everybody; a personal row is read by its recipient only.
 
 ## Response
 
@@ -39,11 +42,13 @@ A notification of another channel answers 404, exactly like a missing one.
 {
   "id": 7,
   "recipient_role": "sales",
+  "recipient_user_id": null,
   "severity": "high",
   "subject_ref": "lead:42",
   "title": "Lead waits for reply",
   "body": "No reply for 2 days.",
   "count": 1,
+  "escalate": true,
   "read_at": null,
   "created_at": "2026-09-13T12:00:00Z",
   "deliveries": [
@@ -55,6 +60,8 @@ A notification of another channel answers 404, exactly like a missing one.
 
 | Key | Meaning |
 |---|---|
+| `recipient_user_id` | the one staff user it is addressed to; null = everyone with the role |
+| `escalate` | false = bell only: no escalation rule ever picks it |
 | `count` | how many times the same `subject_ref` + `title` was raised while unread inside the dedup window (N-04) |
 | `read_at` | null = unread; unread is what escalates |
 | `deliveries` | detail only. `in_app` is written `sent` by `notify()` itself (`attempts` 0); `email` / `google_chat` rows appear only when an escalation rule fired |
@@ -81,7 +88,7 @@ out of `docs/openapi.yaml`, which describes a non-development host.
 | 400 | Pydantic validation (`raise_pydantic_as_drf`) — unknown key in a body (`extra="forbid"`), bad severity, over-long role |
 | 401 | no / invalid JWT |
 | 403 | authenticated but not staff |
-| 404 | unknown `channel_idx`, unknown notification, a notification of another channel; test endpoints outside development |
+| 404 | unknown `channel_idx`, unknown notification, a notification of another channel or another user; test endpoints outside development |
 
 ## OpenAPI
 
