@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-11-29
+
+- **Notifications for one person.** `notify(..., recipient_user_id=None, escalate=True)`: a notification can be
+  addressed to one staff user (`Notification.recipient_user`, null = everyone with the role, as before). The user
+  is part of the dedup key, so the same reminder for two people makes two rows; an unknown user id raises
+  `ValueError`. Migration `0003`.
+- **Inbox reads scoped to the caller.** List, unread count, read-all, detail and mark read return role-wide rows
+  plus the caller's own; another user's row answers 404. The CMS bell needs no change. Role-wide rows keep their
+  shared `read_at`.
+- **Bell-only notifications.** `escalate=False` keeps a notification out of the escalation ladder at any severity.
+- `NotificationResponse` gains `recipient_user_id` and `escalate`. A deleted user's notifications turn role-wide.
+
 ## 0.2.0 — 2026-10-12
 
 - Access: the module declares its own access areas on its AppConfig and its admin views (copied from the

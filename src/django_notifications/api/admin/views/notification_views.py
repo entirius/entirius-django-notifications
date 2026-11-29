@@ -38,7 +38,7 @@ class NotificationListView(AdminView):
         tags=_TAGS,
         operation_id="notifications_list",
         summary="List notifications of the channel",
-        description="Newest first, paginated (`page`, `page_size` ≤ 100).",
+        description="Role-wide rows and the caller's own, newest first, paginated (`page`, `page_size` ≤ 100).",
         parameters=[
             OpenApiParameter("unread", bool, description="Only unread when 1/true."),
             OpenApiParameter("role", str, description="Only this recipient role."),
@@ -48,7 +48,9 @@ class NotificationListView(AdminView):
     )
     def get(self, request: Request, channel_idx: str) -> Response:
         query = parse(NotificationListQuery, request.query_params.dict())
-        qs = inbox_service.list_notifications(self.channel(channel_idx), unread=query.unread, role=query.role)
+        qs = inbox_service.list_notifications(
+            self.channel(channel_idx), request.user, unread=query.unread, role=query.role
+        )
         paginator = NotificationPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
         payload = NotificationListResponse(
@@ -65,11 +67,11 @@ class UnreadCountView(AdminView):
 
     @extend_schema(
         tags=_TAGS,
-        summary="Count unread notifications of the channel",
+        summary="Count unread notifications the caller sees",
         responses={200: UnreadCountResponse, **ERROR_RESPONSES},
     )
     def get(self, request: Request, channel_idx: str) -> Response:
-        unread = inbox_service.unread_count(self.channel(channel_idx))
+        unread = inbox_service.unread_count(self.channel(channel_idx), request.user)
         return Response(UnreadCountResponse(unread=unread).model_dump())
 
 
@@ -78,7 +80,7 @@ class _NotificationObjectView(AdminView):
 
     def notification(self, channel_idx: str, pk: int) -> Notification:
         try:
-            return inbox_service.get_notification(self.channel(channel_idx), pk)
+            return inbox_service.get_notification(self.channel(channel_idx), self.request.user, pk)
         except Notification.DoesNotExist:
             raise NotFound("Notification not found.") from None
 
@@ -116,11 +118,11 @@ class ReadAllView(AdminView):
 
     @extend_schema(
         tags=_TAGS,
-        summary="Mark every unread notification of the channel read",
+        summary="Mark every unread notification the caller sees read",
         request=ReadAllRequest,
         responses={200: UpdatedResponse, **ERROR_RESPONSES},
     )
     def post(self, request: Request, channel_idx: str) -> Response:
         body = parse(ReadAllRequest, request.data or {})
-        updated = inbox_service.mark_all_read(self.channel(channel_idx), role=body.role)
+        updated = inbox_service.mark_all_read(self.channel(channel_idx), request.user, role=body.role)
         return Response(UpdatedResponse(updated=updated).model_dump())

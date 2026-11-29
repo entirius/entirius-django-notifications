@@ -42,6 +42,7 @@ def _escalate_rule(rule: EscalationRule, now: datetime) -> int:
     due = Notification.objects.filter(
         channel_id=rule.channel_id,
         severity=rule.severity,
+        escalate=True,
         read_at__isnull=True,
         created_at__lte=now - timedelta(minutes=rule.after_minutes),
     ).exclude(deliveries__kind=rule.to_kind)
