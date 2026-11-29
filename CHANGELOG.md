@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 0.3.0
+## 0.3.0 — 2026-11-29
 
 - **Notifications for one person.** `notify(..., recipient_user_id=None, escalate=True)`: a notification can be
   addressed to one staff user (`Notification.recipient_user`, null = everyone with the role, as before). The user
